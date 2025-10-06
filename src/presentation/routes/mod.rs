@@ -7,7 +7,8 @@ use tower_http::trace::TraceLayer;
 pub fn create_routes() -> Router {
     let api_routes = Router::new()
         .route("/health", get(health::handler))
-        .route("/list", get(list::get_enabled_lists));
+        .route("/list", get(list::get_enabled_lists))
+        .route("/list/{id}", get(list::get_enabled_list));
 
     Router::new()
         .nest("/api", api_routes)

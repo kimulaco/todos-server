@@ -1,14 +1,18 @@
 use crate::domain::entities::list::List;
 use crate::domain::errors::app_error::AppError;
 use crate::domain::value_objects::pagination::PaginationQuery;
-use axum::{Extension, Json, extract::Query};
+use axum::{
+    Extension, Json,
+    extract::{Path, Query},
+};
 use serde::Serialize;
 use sqlx::PgPool;
 use tracing::error;
+use uuid::Uuid;
 
 #[derive(Serialize)]
 pub struct ListResponse {
-    pub id: uuid::Uuid,
+    pub id: Uuid,
     pub title: String,
     pub description: String,
     pub is_public: bool,
@@ -29,6 +33,38 @@ impl From<List> for ListResponse {
             updated_at: list.updated_at,
         }
     }
+}
+
+pub async fn get_enabled_list(
+    Extension(pool): Extension<PgPool>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ListResponse>, AppError> {
+    let list: List = sqlx::query_as::<_, List>(
+        "SELECT
+            id,
+            title,
+            description,
+            deleted_at,
+            is_public,
+            last_edited_at,
+            created_at,
+            updated_at
+         FROM lists
+         WHERE id = $1
+            AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .map_err(|e| match e {
+        sqlx::Error::RowNotFound => AppError::NotFound,
+        _ => {
+            error!("Database error in get_enabled_list: {:?}", e);
+            AppError::InternalServerError
+        }
+    })?;
+
+    Ok(Json(ListResponse::from(list)))
 }
 
 pub async fn get_enabled_lists(
