@@ -7,6 +7,7 @@ use axum::{
     extract::{Path, Query},
     http::{HeaderMap, StatusCode},
 };
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use tracing::error;
@@ -58,6 +59,29 @@ pub struct CreateListRequest {
 
 #[derive(Serialize)]
 pub struct CreateListResponse {
+    pub id: Uuid,
+}
+
+#[derive(Deserialize, Validate)]
+pub struct UpdateListRequest {
+    #[validate(required(message = "タイトルは必須です"))]
+    #[validate(length(
+        min = 1,
+        max = 255,
+        message = "タイトルは1文字以上255文字以下で入力してください"
+    ))]
+    pub title: Option<String>,
+
+    #[validate(required(message = "説明は必須です"))]
+    #[validate(length(max = 1000, message = "説明は1000文字以下で入力してください"))]
+    pub description: Option<String>,
+
+    #[validate(required(message = "公開設定の選択は必須です"))]
+    pub is_public: Option<bool>,
+}
+
+#[derive(Serialize)]
+pub struct UpdateListResponse {
     pub id: Uuid,
 }
 
@@ -120,6 +144,47 @@ pub async fn add_list(
         StatusCode::CREATED,
         headers,
         Json(CreateListResponse { id: created_id.0 }),
+    ))
+}
+
+pub async fn update_list(
+    Extension(pool): Extension<PgPool>,
+    Path(id): Path<Uuid>,
+    ValidatedJson(req): ValidatedJson<UpdateListRequest>,
+) -> Result<(StatusCode, HeaderMap, Json<UpdateListResponse>), AppError> {
+    let now = Utc::now();
+
+    let updated_id: (Uuid,) = sqlx::query_as(
+        "UPDATE lists
+         SET title = $1, description = $2, is_public = $3, last_edited_at = $4
+         WHERE id = $5 AND deleted_at IS NULL
+         RETURNING id",
+    )
+    .bind(req.title.unwrap())
+    .bind(req.description.unwrap())
+    .bind(req.is_public.unwrap())
+    .bind(now)
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .map_err(|e| match e {
+        sqlx::Error::RowNotFound => AppError::NotFound,
+        _ => {
+            error!("Database error in update_list: {:?}", e);
+            AppError::InternalServerError
+        }
+    })?;
+
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        "Location",
+        format!("/api/lists/{}", updated_id.0).parse().unwrap(),
+    );
+
+    Ok((
+        StatusCode::OK,
+        headers,
+        Json(UpdateListResponse { id: updated_id.0 }),
     ))
 }
 
