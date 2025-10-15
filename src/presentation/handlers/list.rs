@@ -188,6 +188,34 @@ pub async fn update_list(
     ))
 }
 
+pub async fn delete_list(
+    Extension(pool): Extension<PgPool>,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode, AppError> {
+    let now = Utc::now();
+
+    sqlx::query(
+        "UPDATE lists
+         SET deleted_at = $1
+         WHERE id = $2 AND deleted_at IS NULL",
+    )
+    .bind(now)
+    .bind(id)
+    .execute(&pool)
+    .await
+    .map_err(|e| {
+        error!("Database error in delete_list: {:?}", e);
+        AppError::InternalServerError
+    })
+    .and_then(|result| {
+        if result.rows_affected() == 0 {
+            Err(AppError::NotFound)
+        } else {
+            Ok(StatusCode::NO_CONTENT)
+        }
+    })
+}
+
 pub async fn get_enabled_lists(
     Extension(pool): Extension<PgPool>,
     Query(pagination): Query<PaginationQuery>,
