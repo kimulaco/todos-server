@@ -1,14 +1,17 @@
 use crate::domain::entities::list::List;
 use crate::domain::errors::app_error::AppError;
 use crate::domain::value_objects::pagination::PaginationQuery;
+use crate::presentation::extractors::validated_json::ValidatedJson;
 use axum::{
     Extension, Json,
     extract::{Path, Query},
+    http::{HeaderMap, StatusCode},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use tracing::error;
 use uuid::Uuid;
+use validator::Validate;
 
 #[derive(Serialize)]
 pub struct ListResponse {
@@ -33,6 +36,29 @@ impl From<List> for ListResponse {
             updated_at: list.updated_at,
         }
     }
+}
+
+#[derive(Deserialize, Validate)]
+pub struct CreateListRequest {
+    #[validate(required(message = "タイトルは必須です"))]
+    #[validate(length(
+        min = 1,
+        max = 255,
+        message = "タイトルは1文字以上255文字以下で入力してください"
+    ))]
+    pub title: Option<String>,
+
+    #[validate(required(message = "説明は必須です"))]
+    #[validate(length(max = 1000, message = "説明は1000文字以下で入力してください"))]
+    pub description: Option<String>,
+
+    #[validate(required(message = "公開設定の選択は必須です"))]
+    pub is_public: Option<bool>,
+}
+
+#[derive(Serialize)]
+pub struct CreateListResponse {
+    pub id: Uuid,
 }
 
 pub async fn get_enabled_list(
@@ -65,6 +91,36 @@ pub async fn get_enabled_list(
     })?;
 
     Ok(Json(ListResponse::from(list)))
+}
+
+pub async fn add_list(
+    Extension(pool): Extension<PgPool>,
+    ValidatedJson(req): ValidatedJson<CreateListRequest>,
+) -> Result<(StatusCode, HeaderMap, Json<CreateListResponse>), AppError> {
+    let created_id: (Uuid,) = sqlx::query_as(
+        "INSERT INTO lists (title, description, is_public) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(req.title.unwrap())
+    .bind(req.description.unwrap())
+    .bind(req.is_public.unwrap())
+    .fetch_one(&pool)
+    .await
+    .map_err(|e| {
+        error!("Database error in add_list: {:?}", e);
+        AppError::InternalServerError
+    })?;
+
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        "Location",
+        format!("/api/lists/{}", created_id.0).parse().unwrap(),
+    );
+
+    Ok((
+        StatusCode::CREATED,
+        headers,
+        Json(CreateListResponse { id: created_id.0 }),
+    ))
 }
 
 pub async fn get_enabled_lists(

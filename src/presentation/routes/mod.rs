@@ -1,14 +1,15 @@
 use crate::presentation::handlers::{health, list};
 use axum::Router;
-use axum::routing::get;
+use axum::routing::{get, post};
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 
 pub fn create_routes() -> Router {
     let api_routes = Router::new()
         .route("/health", get(health::handler))
-        .route("/list", get(list::get_enabled_lists))
-        .route("/list/{id}", get(list::get_enabled_list));
+        .route("/lists", get(list::get_enabled_lists).post(list::add_list))
+        .route("/lists/{id}", get(list::get_enabled_list))
+        .route("/lists/{id}/items", post(list::add_list));
 
     Router::new()
         .nest("/api", api_routes)
