@@ -1,10 +1,11 @@
 use crate::domain::entities::list::List;
 use crate::domain::errors::app_error::AppError;
 use crate::domain::value_objects::pagination::PaginationQuery;
+use crate::presentation::extractors::list_id_path::ListIdPath;
 use crate::presentation::extractors::validated_json::ValidatedJson;
 use axum::{
     Extension, Json,
-    extract::{Path, Query},
+    extract::Query,
     http::{HeaderMap, StatusCode},
 };
 use chrono::Utc;
@@ -87,7 +88,7 @@ pub struct UpdateListResponse {
 
 pub async fn get_enabled_list(
     Extension(pool): Extension<PgPool>,
-    Path(id): Path<Uuid>,
+    ListIdPath(id): ListIdPath,
 ) -> Result<Json<ListResponse>, AppError> {
     let list: List = sqlx::query_as::<_, List>(
         "SELECT
@@ -149,7 +150,7 @@ pub async fn add_list(
 
 pub async fn update_list(
     Extension(pool): Extension<PgPool>,
-    Path(id): Path<Uuid>,
+    ListIdPath(id): ListIdPath,
     ValidatedJson(req): ValidatedJson<UpdateListRequest>,
 ) -> Result<(StatusCode, HeaderMap, Json<UpdateListResponse>), AppError> {
     let now = Utc::now();
@@ -190,7 +191,7 @@ pub async fn update_list(
 
 pub async fn delete_list(
     Extension(pool): Extension<PgPool>,
-    Path(id): Path<Uuid>,
+    ListIdPath(id): ListIdPath,
 ) -> Result<StatusCode, AppError> {
     let now = Utc::now();
 

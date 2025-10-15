@@ -11,6 +11,7 @@ pub enum AppError {
     DatabaseError(sqlx::Error),
     ValidationError(String),
     NotFound,
+    ListNotFound,
     InternalServerError,
 }
 
@@ -38,6 +39,11 @@ impl IntoResponse for AppError {
                 StatusCode::NOT_FOUND,
                 "Not found".to_string(),
                 "The requested resource was not found".to_string(),
+            ),
+            AppError::ListNotFound => (
+                StatusCode::NOT_FOUND,
+                "Not found".to_string(),
+                "リストが見つかりませんでした".to_string(),
             ),
             AppError::InternalServerError => (
                 StatusCode::INTERNAL_SERVER_ERROR,
